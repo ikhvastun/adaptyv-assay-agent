@@ -1,0 +1,27 @@
+[project]
+name = "adaptyv-assay-agent"
+version = "0.1.0"
+description = "Multi-agent assistant for binding assay QC and analysis"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "langchain>=1.2.0",
+    "langchain-google-genai>=4.1.2",
+    "langgraph>=1.0.5",
+    "langgraph-supervisor>=0.0.30",
+    "matplotlib>=3.10.0",
+    "numpy>=2.0.0",
+    "pandas>=2.3.0",
+    "python-dotenv>=1.2.0",
+    "scipy>=1.14.0",
+    "streamlit>=1.52.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
