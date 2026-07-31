@@ -1,3 +1,15 @@
+---
+title: Assay QC Agent
+emoji: 🧪
+colorFrom: blue
+colorTo: green
+sdk: streamlit
+sdk_version: 1.60.0
+app_file: app.py
+pinned: false
+short_description: Fits binding curves and explains which results to distrust
+---
+
 # Assay QC Agent
 
 A conversational assistant for binding-assay data: it reads a raw plate-reader
@@ -107,6 +119,58 @@ This matters more than it sounds. On the flat well, `curve_fit` happily returns
 detected" presents an optimiser artefact as data. A hook effect, by contrast,
 still has its midpoint measured from real signal, so the KD is qualified by the
 flag rather than withheld.
+
+## Deploying to Hugging Face Spaces
+
+The app runs anywhere that can serve Streamlit. These are the steps for a
+Space, which needs no billing setup and gives reviewers a URL that works
+without an account.
+
+**1. Create the account and Space.** Sign up at https://huggingface.co/join,
+then https://huggingface.co/new-space. Name it `assay-qc-agent`, pick
+**Streamlit** as the SDK and **Public** as the visibility. Public means the
+URL works for anyone you send it to; the access code below is what stops
+strangers from using it.
+
+**2. Add the secrets.** In the Space, *Settings → Variables and secrets →
+New secret*. Add two, both as **Secrets** rather than Variables — Variables
+are shown in plaintext in the UI:
+
+| Name | Value |
+|---|---|
+| `GOOGLE_API_KEY` | your key from https://aistudio.google.com/apikey |
+| `APP_PASSWORD` | any phrase; this is what reviewers type to get in |
+
+**3. Authenticate git.** Create a token at
+https://huggingface.co/settings/tokens with **write** access.
+
+**4. Push.**
+
+```bash
+git remote add space https://huggingface.co/spaces/<your-username>/assay-qc-agent
+git push space main          # username = your HF username, password = the token
+```
+
+The Space rebuilds on every push, taking a couple of minutes the first time
+while it installs `requirements.txt`.
+
+**5. Share.** Send the Space URL and the access code. Reviewers need no
+Hugging Face account.
+
+### Notes
+
+- A public Space's source is browsable. That is intentional here — a
+  reviewer can read the code without cloning — but it means the repository
+  is effectively public once pushed. The secrets are safe; they live in the
+  encrypted store, never in git.
+- Secrets arrive as environment variables, so the code reads them with
+  `os.getenv`. `st.secrets` would not see them without a `secrets.toml`,
+  which would defeat the point of a secret store.
+- The access code is a deterrent against drive-by traffic spending your API
+  quota. It is not meaningful security against someone who wants in.
+- `requirements.txt` is exported from `uv.lock`. Regenerate it after any
+  dependency change:
+  `uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt`
 
 ## Limitations
 
