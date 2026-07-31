@@ -16,6 +16,29 @@ from dotenv import load_dotenv
 # someone reorders the imports.
 load_dotenv()
 
+
+def _promote_streamlit_secrets() -> None:
+    """Copy Streamlit-managed secrets into the environment.
+
+    Hosts disagree about how secrets arrive: Streamlit Community Cloud
+    populates st.secrets, most others set environment variables, and
+    locally they come from .env. Normalising to os.environ keeps the
+    agent modules free of any Streamlit dependency — they should not
+    import a web framework to read a key.
+
+    setdefault so a real environment variable always wins.
+    """
+    try:
+        secrets = dict(st.secrets)
+    except Exception:
+        return  # nothing configured; .env or real env vars will do
+    for key, value in secrets.items():
+        if isinstance(value, str):
+            os.environ.setdefault(key, value)
+
+
+_promote_streamlit_secrets()
+
 from agent import ask_agent  # noqa: E402
 from utils.state import plate_manager  # noqa: E402
 

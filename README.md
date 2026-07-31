@@ -1,15 +1,3 @@
----
-title: Assay QC Agent
-emoji: 🧪
-colorFrom: blue
-colorTo: green
-sdk: streamlit
-sdk_version: 1.60.0
-app_file: app.py
-pinned: false
-short_description: Fits binding curves and explains which results to distrust
----
-
 # Assay QC Agent
 
 A conversational assistant for binding-assay data: it reads a raw plate-reader
@@ -120,57 +108,51 @@ detected" presents an optimiser artefact as data. A hook effect, by contrast,
 still has its midpoint measured from real signal, so the KD is qualified by the
 flag rather than withheld.
 
-## Deploying to Hugging Face Spaces
+## Deploying to Streamlit Community Cloud
 
-The app runs anywhere that can serve Streamlit. These are the steps for a
-Space, which needs no billing setup and gives reviewers a URL that works
-without an account.
+Free, and it reads directly from a GitHub repository.
 
-**1. Create the account and Space.** Sign up at https://huggingface.co/join,
-then https://huggingface.co/new-space. Name it `assay-qc-agent`, pick
-**Streamlit** as the SDK and **Public** as the visibility. Public means the
-URL works for anyone you send it to; the access code below is what stops
-strangers from using it.
-
-**2. Add the secrets.** In the Space, *Settings → Variables and secrets →
-New secret*. Add two, both as **Secrets** rather than Variables — Variables
-are shown in plaintext in the UI:
-
-| Name | Value |
-|---|---|
-| `GOOGLE_API_KEY` | your key from https://aistudio.google.com/apikey |
-| `APP_PASSWORD` | any phrase; this is what reviewers type to get in |
-
-**3. Authenticate git.** Create a token at
-https://huggingface.co/settings/tokens with **write** access.
-
-**4. Push.**
+**1. Push to GitHub.** Community Cloud only reads from GitHub, so the
+repository needs a remote there even if it also lives elsewhere.
 
 ```bash
-git remote add space https://huggingface.co/spaces/<your-username>/assay-qc-agent
-git push space main          # username = your HF username, password = the token
+git remote add github https://github.com/<your-username>/adaptyv-assay-agent.git
+git push -u github main
 ```
 
-The Space rebuilds on every push, taking a couple of minutes the first time
-while it installs `requirements.txt`.
+**2. Create the app.** Sign in at https://share.streamlit.io with GitHub,
+then *Create app → Deploy a public app from GitHub*. Point it at the
+repository, branch `main`, main file `app.py`.
 
-**5. Share.** Send the Space URL and the access code. Reviewers need no
-Hugging Face account.
+**3. Add the secrets.** Under *Advanced settings → Secrets*, paste TOML —
+note this is TOML, not the `KEY=value` form used in `.env`:
+
+```toml
+GOOGLE_API_KEY = "your-key-here"
+APP_PASSWORD = "the-code-you-give-reviewers"
+```
+
+**4. Share.** Send the app URL and the access code. Viewers need no account
+of any kind.
 
 ### Notes
 
-- A public Space's source is browsable. That is intentional here — a
-  reviewer can read the code without cloning — but it means the repository
-  is effectively public once pushed. The secrets are safe; they live in the
-  encrypted store, never in git.
-- Secrets arrive as environment variables, so the code reads them with
-  `os.getenv`. `st.secrets` would not see them without a `secrets.toml`,
-  which would defeat the point of a secret store.
-- The access code is a deterrent against drive-by traffic spending your API
-  quota. It is not meaningful security against someone who wants in.
-- `requirements.txt` is exported from `uv.lock`. Regenerate it after any
+- Secrets set here reach the app two ways: Streamlit exposes them through
+  `st.secrets`, and `app.py` promotes them into `os.environ` at startup so
+  the agent modules can read them with `os.getenv` without importing a web
+  framework.
+- The app sleeps after a period of inactivity and takes roughly thirty
+  seconds to wake. Worth loading it yourself shortly before a demo.
+- Deployed apps are public. The access code is the only gate, and it is a
+  deterrent against drive-by traffic spending the API quota rather than
+  real security.
+- `requirements.txt` is exported from `uv.lock`. Regenerate after any
   dependency change:
   `uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt`
+
+Hugging Face Spaces was the original plan, but as of mid-2026 any Space
+that runs compute requires a PRO subscription — only Static Spaces, which
+cannot run Python, remain free.
 
 ## Limitations
 
