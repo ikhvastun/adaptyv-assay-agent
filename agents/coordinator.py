@@ -5,11 +5,14 @@ https://aistudio.google.com/apikey and put it in a local .env file.
 
 Config:
     GOOGLE_API_KEY        required
-    AGENT_MODEL           optional, default "gemini-2.5-flash"
+    AGENT_MODEL           optional, see DEFAULT_MODEL below
     COORDINATOR_MODEL     optional per-role overrides
     INGEST_MODEL
     ASSAY_MODEL
     DRAWING_MODEL
+
+To see what a given key can actually reach:
+    GET https://generativelanguage.googleapis.com/v1beta/models?key=...
 """
 
 import os
@@ -24,7 +27,15 @@ from .specialists import build_assay_agent, build_drawing_agent, build_ingest_ag
 
 load_dotenv()
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+# Pinned rather than using the `gemini-flash-latest` alias: an alias can
+# change model behaviour without a deploy, which is the wrong trade for
+# something reviewers may open at any time.
+#
+# Note that model availability is per-key. gemini-2.5-flash still answers
+# for older keys but returns 404 "no longer available to new users" for
+# keys issued after its sunset, so a model working locally says nothing
+# about whether it works in deployment.
+DEFAULT_MODEL = "gemini-3.6-flash"
 
 
 def _make_model(role_env: str) -> ChatGoogleGenerativeAI:
@@ -35,7 +46,10 @@ def _make_model(role_env: str) -> ChatGoogleGenerativeAI:
             "    GOOGLE_API_KEY=your-key-here"
         )
     model_id = os.getenv(role_env) or os.getenv("AGENT_MODEL", DEFAULT_MODEL)
-    return ChatGoogleGenerativeAI(model=model_id, temperature=0.1, max_retries=2)
+    # No temperature: the 3.x flash models use fixed sampling and warn on
+    # every call that the parameter is being ignored. Setting a value that
+    # does nothing except fill the logs is worse than not setting one.
+    return ChatGoogleGenerativeAI(model=model_id, max_retries=2)
 
 
 @lru_cache(maxsize=1)
