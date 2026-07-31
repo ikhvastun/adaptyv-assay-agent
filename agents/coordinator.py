@@ -35,7 +35,13 @@ load_dotenv()
 # for older keys but returns 404 "no longer available to new users" for
 # keys issued after its sunset, so a model working locally says nothing
 # about whether it works in deployment.
-DEFAULT_MODEL = "gemini-3.6-flash"
+#
+# Lite tier because free-tier quota is per-minute and per-model, and the
+# supervisor pattern amplifies one user question into roughly five model
+# calls. gemini-3.6-flash allows 5 requests/minute free, so a single click
+# could exhaust the budget. This workload is routing and table formatting,
+# which does not need a flagship model.
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 def _make_model(role_env: str) -> ChatGoogleGenerativeAI:

@@ -40,7 +40,13 @@ def _promote_streamlit_secrets() -> None:
 _promote_streamlit_secrets()
 
 from agent import ask_agent  # noqa: E402
-from utils.state import plate_manager  # noqa: E402
+from utils.state import plate_manager, reset_plots, shared_state  # noqa: E402
+from utils.tools.assay import (  # noqa: E402
+    tool_fit_curves,
+    tool_qc_summary,
+    tool_rank_binders,
+)
+from utils.tools.drawing import tool_plot_plate_overview  # noqa: E402
 
 st.set_page_config(
     page_title="Assay QC Agent",
@@ -94,11 +100,21 @@ if not check_access():
 
 DEMO_GLOB = "data/plate_*.csv"
 
+# Quick actions call their tool directly rather than going through the
+# agents. Each is a fixed question with exactly one deterministic answer,
+# and routing "QC summary" through a supervisor costs roughly five model
+# calls to reach a function that takes no arguments. Direct calls are
+# instant, free, and cannot be rate-limited — which also means the app
+# stays usable when the chat hits a quota.
 QUICK_ACTIONS = [
-    ("Fit all curves", "Fit all the curves and show me the QC verdicts."),
-    ("QC summary", "Give me a QC summary of the plate."),
-    ("Plate overview", "Show me an overview plot of every variant."),
-    ("Rank binders", "Rank the variants by binding affinity."),
+    ("Fit all curves", "Fit all the curves and show the QC verdicts.",
+     lambda: tool_fit_curves.invoke({"variants": ""})),
+    ("QC summary", "Summarise QC across the plate.",
+     lambda: tool_qc_summary.invoke({})),
+    ("Plate overview", "Plot every variant with its QC verdict.",
+     lambda: tool_plot_plate_overview.invoke({})),
+    ("Rank binders", "Rank the variants by binding affinity.",
+     lambda: tool_rank_binders.invoke({"top_n": 10})),
 ]
 
 EXAMPLES = """
@@ -129,15 +145,65 @@ def save_upload(uploaded) -> str:
     return path
 
 
-def run_turn(prompt: str, spinner: str = "Working…") -> None:
-    """Send a prompt through the agents and append the exchange to history."""
-    with st.spinner(spinner):
-        answer, plots = ask_agent(prompt, st.session_state.messages)
-    st.session_state.messages.append({"role": "user", "content": prompt})
+def friendly_error(exc: Exception) -> str:
+    """Turn an exception into something a reviewer can act on.
+
+    A raw traceback in a demo reads worse than whatever went wrong.
+    """
+    text = str(exc)
+    if "RESOURCE_EXHAUSTED" in text or "429" in text:
+        match = re.search(r"retry in ([\d.]+)s", text)
+        wait = (
+            f" Try again in about {round(float(match.group(1)))} seconds."
+            if match
+            else " Try again shortly."
+        )
+        return (
+            "**Rate limit reached.** This demo runs on the Gemini free tier, "
+            f"which allows only a handful of requests per minute, and one "
+            f"question costs several model calls as it moves between "
+            f"agents.{wait}\n\n"
+            "The buttons above don't use the model at all, so those keep "
+            "working."
+        )
+    if "API key" in text or "API_KEY_INVALID" in text or "PERMISSION_DENIED" in text:
+        return (
+            "**The API key was rejected.** If you are running this yourself, "
+            "check `GOOGLE_API_KEY`. Note that model availability differs "
+            "between keys."
+        )
+    return f"**Something went wrong.**\n\n```\n{text[:600]}\n```"
+
+
+def _append_exchange(question: str, answer: str, plots: list[str]) -> None:
+    st.session_state.messages.append({"role": "user", "content": question})
     entry = {"role": "assistant", "content": strip_plot_tokens(answer)}
     if plots:
         entry["plots"] = plots
     st.session_state.messages.append(entry)
+
+
+def run_turn(prompt: str, spinner: str = "Working…") -> None:
+    """Send a prompt through the agents and append the exchange to history."""
+    try:
+        with st.spinner(spinner):
+            answer, plots = ask_agent(prompt, st.session_state.messages)
+    except Exception as exc:  # noqa: BLE001 — surfaced to the user, not swallowed
+        _append_exchange(prompt, friendly_error(exc), [])
+        return
+    _append_exchange(prompt, answer, plots)
+
+
+def run_tool_action(question: str, call) -> None:
+    """Invoke a tool directly, bypassing the agents entirely."""
+    reset_plots()
+    try:
+        with st.spinner("Running…"):
+            answer = call()
+    except Exception as exc:  # noqa: BLE001
+        _append_exchange(question, friendly_error(exc), [])
+        return
+    _append_exchange(question, answer, list(shared_state["plot_paths"]))
 
 
 if "messages" not in st.session_state:
@@ -231,10 +297,14 @@ if not plate_manager.is_loaded and not st.session_state.messages:
 
 if plate_manager.is_loaded:
     cols = st.columns(len(QUICK_ACTIONS))
-    for col, (label, prompt) in zip(cols, QUICK_ACTIONS):
+    for col, (label, question, call) in zip(cols, QUICK_ACTIONS):
         if col.button(label, use_container_width=True):
-            run_turn(prompt, f"{label}…")
+            run_tool_action(question, call)
             st.rerun()
+    st.caption(
+        "Buttons run the analysis directly. The chat below routes through "
+        "the agents."
+    )
     st.divider()
 
 for message in st.session_state.messages:
