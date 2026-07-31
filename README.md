@@ -22,22 +22,37 @@ scientist would give.
 KD; four planted failures are caught and explained. Where the verdict
 invalidates the fit, no KD is reported at all.*
 
-## Status
+## What's here
 
-Built and tested:
+**Analysis** — `utils/curves.py` fits a 4-parameter logistic, extracts KD, and
+runs a QC layer producing seven flags (`poor_fit`, `ec50_out_of_range`,
+`unsaturated`, `hook_effect`, `no_response`, `high_variance`, `few_points`),
+each carrying the reasoning a scientist would give. `utils/plates.py` locates
+the tabular block inside an instrument export and reshapes it to tidy data.
 
-- **`utils/curves.py`** — 4PL dose-response fitting, KD extraction, and a QC
-  layer producing six flags (`poor_fit`, `ec50_out_of_range`, `unsaturated`,
-  `hook_effect`, `no_response`, `high_variance`, `few_points`), each with a
-  plain-English explanation.
-- **`data/generate_synthetic.py`** — realistic plate-reader export with
-  metadata preamble and footer, eight variants, four with deliberately
-  planted failure modes.
-- **`tests/`** — 31 tests. Unit tests per QC rule, plus an end-to-end plate
-  test asserting the expected verdict for every variant.
+**Agents** — a LangGraph supervisor routes to three specialists:
 
-Not built yet: the agent layer (ingest / assay / drawing specialists behind a
-supervisor) and the Streamlit UI.
+| Agent | Owns |
+|---|---|
+| `ingest_agent` | detecting plate structure, loading exports |
+| `assay_agent` | fitting, QC verdicts, explanations, affinity ranking |
+| `drawing_agent` | dose-response curves, KD comparison, plate overview |
+
+Routing keys on the output the user wants — a loaded file, an answer, or a
+figure — rather than on vocabulary, because words like "outlier" and "check"
+appear across all three and route wrongly.
+
+**Interface** — `app.py`. The four buttons call their tools directly, so they
+are instant and cost no model quota; the chat box exercises the agents. That
+split also means the app stays usable if the chat hits a rate limit.
+
+**Data** — `data/generate_synthetic.py` writes a plate-reader-style export
+with metadata preamble and footer, eight variants, four carrying deliberately
+planted failure modes so the QC demo is reproducible.
+
+**Tests** — 62. Per-rule QC unit tests, a whole-plate end-to-end verdict test,
+answer-extraction cases, plot-tool concurrency, and the guarantee that quick
+actions never construct a model.
 
 ## QC design note
 
