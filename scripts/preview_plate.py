@@ -72,6 +72,7 @@ def main():
                  fontsize=13, fontweight="bold")
     fig.tight_layout()
     fig.savefig(OUT, dpi=120, bbox_inches="tight")
+    plt.close(fig)
     print(f"wrote {OUT}")
 
 
